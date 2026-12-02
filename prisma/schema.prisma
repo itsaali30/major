@@ -80,7 +80,7 @@ model UserBankAccounts {
   IsApproved   Boolean   @default(false)
   ApprovedAt   DateTime?
   ApprovedByID Int?
-  user         Users     @relation(fields: [UserID], references: [UserID])
+  user         Users     @relation(fields: [UserID], references: [UserID], onDelete: Cascade)
 }
 
 model UserDocuments {
@@ -93,7 +93,7 @@ model UserDocuments {
   IsApproved   Boolean   @default(false)
   ApprovedAt   DateTime?
   ApprovedByID Int?
-  user         Users     @relation(fields: [UserID], references: [UserID])
+  user         Users     @relation(fields: [UserID], references: [UserID], onDelete: Cascade)
 }
 
 model UserNominee {
@@ -109,7 +109,7 @@ model UserNominee {
   IsApproved     Boolean   @default(false)
   ApprovedAt     DateTime?
   ApprovedByID   Int?
-  user           Users     @relation(fields: [UserID], references: [UserID])
+  user           Users     @relation(fields: [UserID], references: [UserID], onDelete: Cascade)
 }
 
 model Staff {

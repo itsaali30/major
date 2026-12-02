@@ -18,6 +18,28 @@ function generateResetToken(userId) {
   return jwt.sign({ userId, purpose: 'password_reset' }, JWT_SECRET, { expiresIn: '15m' });
 }
 
+// Capability map: who can view/approve/reject which roles
+const canManageUserApproval = (approverRole, targetRole) => {
+  if (approverRole === 'superadmin') return true;
+  
+  // Level 2 (admin) has oversight over all lower roles and regular users
+  if (approverRole === 'admin') {
+    return ['user', 'manager', 'accountmanager', 'cluster', 'incharge', 'accountant', 'feltmanager', 'putter', 'picker', 'audit', 'purchase', 'pricecontroller', 'rider', 'coach'].includes(targetRole);
+  }
+  
+  // Level 3 approves Level 4 (and their verticals) plus users
+  if (approverRole === 'manager') return ['incharge', 'putter', 'picker', 'user'].includes(targetRole);
+  if (approverRole === 'accountmanager') return ['accountant', 'audit', 'purchase', 'pricecontroller'].includes(targetRole);
+  if (approverRole === 'cluster') return ['feltmanager', 'rider', 'coach'].includes(targetRole);
+
+  // Level 4 approves Level 5 (Specific verticals)
+  if (approverRole === 'incharge') return ['putter', 'picker'].includes(targetRole);
+  if (approverRole === 'accountant') return ['audit', 'purchase', 'pricecontroller'].includes(targetRole);
+  if (approverRole === 'feltmanager') return ['rider', 'coach'].includes(targetRole);
+  
+  return false;
+};
+
 const resolvers = {
   Query: {
     me: async (_, __, { user }) => {
@@ -81,39 +103,27 @@ const resolvers = {
       const role = user.Role;
 
       if (role === 'superadmin') {
-        // Superadmin can see all, but specifically manages Level 2 (admin)
-        // or bypasses and sees everyone depending on implementation.
-        // The user said "2>1", so superadmin approves admin.
-        // However, usually superadmins want to see all pending items.
-        // I'll keep it as "see all" for superadmin.
-        allowedRolesToApprove = undefined;
+        allowedRolesToApprove = undefined; // Superadmin sees all pending
       } 
       else if (role === 'admin') {
-        // Admin (2) approves Level 3
-        allowedRolesToApprove = ['manager', 'accountmanager', 'cluster'];
+        allowedRolesToApprove = ['user', 'manager', 'accountmanager', 'cluster', 'incharge', 'accountant', 'feltmanager', 'putter', 'picker', 'audit', 'purchase', 'pricecontroller', 'rider', 'coach'];
       }
       else if (role === 'manager') {
-        // Manager (3) approves Incharge (4)
-        allowedRolesToApprove = ['incharge'];
+        allowedRolesToApprove = ['incharge', 'putter', 'picker', 'user'];
       }
       else if (role === 'accountmanager') {
-        // Account Manager (3) approves Accountant (4)
-        allowedRolesToApprove = ['accountant'];
+        allowedRolesToApprove = ['accountant', 'audit', 'purchase', 'pricecontroller'];
       }
       else if (role === 'cluster') {
-        // Cluster (3) approves Felt Manager (4)
-        allowedRolesToApprove = ['feltmanager'];
+        allowedRolesToApprove = ['feltmanager', 'rider', 'coach'];
       }
       else if (role === 'incharge') {
-        // Incharge (4) approves Level 5 (Ops)
         allowedRolesToApprove = ['putter', 'picker'];
       }
       else if (role === 'accountant') {
-        // Accountant (4) approves Level 5 (Finance)
         allowedRolesToApprove = ['audit', 'purchase', 'pricecontroller'];
       }
       else if (role === 'feltmanager') {
-        // Felt Manager (4) approves Level 5 (Logistics)
         allowedRolesToApprove = ['rider', 'coach'];
       }
       else {
@@ -126,7 +136,8 @@ const resolvers = {
       }
 
       return await prisma.users.findMany({
-        where: whereClause
+        where: whereClause,
+        orderBy: { CreatedAt: 'desc' }
       });
     },
 
