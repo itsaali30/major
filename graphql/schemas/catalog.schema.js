@@ -56,7 +56,12 @@ const catalogSchema = `#graphql
     Status: String
     IsActive: Boolean
     ImageURL: String
+    Images: [String]
     Unit: String
+    BaseUnit: String
+    ConversionFactor: Float
+    StockQty: Int
+    BaseStockQty: Float
     ShelfID: Int
     CreatedAt: String
     product: Product
@@ -101,12 +106,14 @@ const catalogSchema = `#graphql
     createVariant(
       ProductID: Int!, SKU: String, Weight: Float, Size: String, Color: String, 
       MRP: String, SalePrice: Float, ExpiryDate: String, ValidDays: Int, 
-      Status: String, IsActive: Boolean, ImageURL: String, Unit: String, ShelfID: Int
+      Status: String, IsActive: Boolean, ImageURL: String, Images: [String],
+      Unit: String, BaseUnit: String, ConversionFactor: Float, ShelfID: Int
     ): Variant
     updateVariant(
       VariantID: Int!, SKU: String, Weight: Float, Size: String, Color: String, 
       MRP: String, SalePrice: Float, ExpiryDate: String, ValidDays: Int, 
-      Status: String, IsActive: Boolean, ImageURL: String, Unit: String, ShelfID: Int
+      Status: String, IsActive: Boolean, ImageURL: String, Images: [String],
+      Unit: String, BaseUnit: String, ConversionFactor: Float, ShelfID: Int
     ): Variant
     deleteVariant(VariantID: Int!): Boolean
   }

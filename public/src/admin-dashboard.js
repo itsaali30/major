@@ -101,6 +101,27 @@ const AdminDashboard = {
                     <p class="text-muted">Floor-to-shelf movements log (Row-wise details)</p>
                   </router-link>
                 </div>
+                <div class="col-md-6 mb-4" v-if="$root.isSuperadmin || $root.isAdmin || $root.isManager || $root.isIncharge || $root.isIncharger">
+                  <router-link to="/admin/order/sales" class="card admin-dashboard-btn btn btn-outline-success text-decoration-none border-success">
+                    <i class="bi bi-bag-check-fill text-success"></i>
+                    <h5>Sales Orders (Picker)</h5>
+                    <p class="text-muted">Assign, Picking, Packing, Bin Placed, Cancel, Transfer</p>
+                  </router-link>
+                </div>
+                <div class="col-md-6 mb-4" v-if="$root.isSuperadmin || $root.isAdmin || $root.isFleetManager || $root.isFleetCoach || $root.isFeltManager">
+                  <router-link to="/admin/order/sales/riders" class="card admin-dashboard-btn btn btn-outline-primary text-decoration-none border-primary">
+                    <i class="bi bi-bicycle text-primary"></i>
+                    <h5>Sales Orders (Riders Fleet)</h5>
+                    <p class="text-muted">Assign, Forced-Arrived, Forced-Delivered, Cancel, Transfer</p>
+                  </router-link>
+                </div>
+                <div class="col-md-6 mb-4" v-if="$root.isSuperadmin || $root.isAdmin || $root.isManager || $root.isIncharge || $root.isIncharger || $root.isFleetManager || $root.isFleetCoach || $root.isAccountant">
+                  <router-link to="/admin/sales-return" class="card admin-dashboard-btn btn btn-outline-danger text-decoration-none border-danger">
+                    <i class="bi bi-arrow-return-left text-danger"></i>
+                    <h5>Sales Returns</h5>
+                    <p class="text-muted">Customer returns, replacements, refunds &amp; pickup assign</p>
+                  </router-link>
+                </div>
               </div>
             </div>
           </div>

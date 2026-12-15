@@ -64,6 +64,45 @@ async function buildShelfAudit(shelf) {
     });
   }
 
+  // 1b. If this is a dispatch store shelf, include active orders placed in this dispatch bin
+  if (store && (String(store.StoreName || '').toLowerCase().includes('dispatch') || String(store.Type || '').toLowerCase().includes('dispatch')) && shelf.ShelfCode) {
+    try {
+      const dispatchOrders = await prisma.orders.findMany({
+        where: {
+          DispatchBinID: { equals: shelf.ShelfCode.trim(), mode: 'insensitive' },
+          Status: { in: ['PACKING', 'BIN_PLACED', 'ASSIGNED', 'ACCEPTED', 'ARRIVED_AT_STORE', 'READY_FOR_PICKUP'] }
+        }
+      });
+      for (const ord of dispatchOrders) {
+        const orderItems = await prisma.orderItems.findMany({ where: { OrderID: ord.OrderID } });
+        for (const oi of orderItems) {
+          const qty = oi.Qty || 1;
+          totalUnits += qty;
+          let v = null;
+          let prod = null;
+          try {
+            v = await prisma.variants.findUnique({ where: { VariantID: oi.VariantID } });
+            prod = v ? await prisma.products.findUnique({ where: { ProductID: v.ProductID } }) : null;
+          } catch (e) {}
+          items.push({
+            VariantID: oi.VariantID,
+            ProductID: v ? v.ProductID : null,
+            ProductName: `[Order #ALIF-${String(ord.OrderID).padStart(5, '0')} • ${ord.Status}] ${prod ? prod.ProductName : 'Order Item'}`,
+            SKU: v ? v.SKU : '',
+            Size: v ? v.Size : '',
+            Color: v ? v.Color : '',
+            Unit: v ? v.Unit : 'PCS',
+            OnHandQty: qty,
+            AvailableQty: 0,
+            ReservedQty: qty
+          });
+        }
+      }
+    } catch (e) {
+      console.warn("Error fetching dispatch bin orders:", e.message);
+    }
+  }
+
   // 2. Receiving records (GRNs) for this shelf/store
   const receivings = [];
   try {
@@ -279,9 +318,25 @@ const resolvers = {
       });
     },
     TotalItemsCount: async (parent) => {
-      const count = await prisma.stocks.count({
+      let count = await prisma.stocks.count({
         where: { ShelfID: parent.ShelfID, StoreID: parent.StoreID, OnHandQty: { gt: 0 } }
       });
+      const store = await prisma.stores.findUnique({ where: { StoreID: parent.StoreID } }).catch(() => null);
+      if (store && (String(store.StoreName || '').toLowerCase().includes('dispatch') || String(store.Type || '').toLowerCase().includes('dispatch')) && parent.ShelfCode) {
+        const dispatchOrders = await prisma.orders.findMany({
+          where: {
+            DispatchBinID: { equals: parent.ShelfCode.trim(), mode: 'insensitive' },
+            Status: { in: ['PACKING', 'BIN_PLACED', 'ASSIGNED', 'ACCEPTED', 'ARRIVED_AT_STORE', 'READY_FOR_PICKUP'] }
+          },
+          select: { OrderID: true }
+        });
+        if (dispatchOrders.length > 0) {
+          const itemCount = await prisma.orderItems.count({
+            where: { OrderID: { in: dispatchOrders.map((o) => o.OrderID) } }
+          });
+          count += itemCount;
+        }
+      }
       return count;
     },
     TotalUnits: async (parent) => {
@@ -289,7 +344,25 @@ const resolvers = {
         where: { ShelfID: parent.ShelfID, StoreID: parent.StoreID },
         _sum: { OnHandQty: true }
       });
-      return agg._sum.OnHandQty || 0;
+      let total = agg._sum.OnHandQty || 0;
+      const store = await prisma.stores.findUnique({ where: { StoreID: parent.StoreID } }).catch(() => null);
+      if (store && (String(store.StoreName || '').toLowerCase().includes('dispatch') || String(store.Type || '').toLowerCase().includes('dispatch')) && parent.ShelfCode) {
+        const dispatchOrders = await prisma.orders.findMany({
+          where: {
+            DispatchBinID: { equals: parent.ShelfCode.trim(), mode: 'insensitive' },
+            Status: { in: ['PACKING', 'BIN_PLACED', 'ASSIGNED', 'ACCEPTED', 'ARRIVED_AT_STORE', 'READY_FOR_PICKUP'] }
+          },
+          select: { OrderID: true }
+        });
+        if (dispatchOrders.length > 0) {
+          const oiAgg = await prisma.orderItems.aggregate({
+            where: { OrderID: { in: dispatchOrders.map((o) => o.OrderID) } },
+            _sum: { Qty: true }
+          });
+          total += (oiAgg._sum.Qty || 0);
+        }
+      }
+      return total;
     }
   }
 };

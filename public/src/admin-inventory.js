@@ -274,6 +274,9 @@ const AdminInventory = {
                   <!-- 6. Unit of Measurement (UOM) -->
                   <td class="text-center">
                      <span class="badge bg-secondary-subtle text-secondary fw-bold px-2 py-1">{{ s.unit }}</span>
+                     <div v-if="s.conversionFactor && s.conversionFactor !== 1" class="x-small text-muted mt-1">
+                        1 {{ s.unit }} = {{ s.conversionFactor }} {{ s.baseUnit }}
+                     </div>
                   </td>
 
                   <!-- 7. On Hand -->
@@ -856,7 +859,7 @@ const AdminInventory = {
           WarehouseID WarehouseName StoreName StoreType ShelfCode
           UnitCost UnitSalePrice CostValue SaleValue SoldQty
           variant {
-            VariantID ProductID SKU Size Color Unit MRP SalePrice Cost
+            VariantID ProductID SKU Size Color Unit BaseUnit ConversionFactor MRP SalePrice Cost
             product { ProductID ProductName }
           }
           ReturnStore {
@@ -908,6 +911,8 @@ const AdminInventory = {
             sku: v.SKU || ('VAR-' + s.VariantID),
             specs: specsParts.join(' • '),
             unit: v.Unit || 'PCS',
+            baseUnit: v.BaseUnit || 'PCS',
+            conversionFactor: v.ConversionFactor || 1,
             returnStore: s.ReturnStore,
             allLocations: s.AllLocations || []
           };

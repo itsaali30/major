@@ -1,5 +1,18 @@
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
+const {
+  getVariantUom,
+  resolveTransactionUomFactor,
+  syncShelfPoolStocks
+} = require('../../utils/uomStock');
+
+async function notifyAlifShopStockSync(warehouseId) {
+  if (!warehouseId) return;
+  const baseUrl = process.env.ALIF_SHOP_URL || 'http://alif-shop:3003';
+  try {
+    await fetch(`${baseUrl}/api/admin/sync-warehouse/${warehouseId}`, { method: 'POST' });
+  } catch (_) {}
+}
 
 async function getOrCreateFloorStoreAndShelf(warehouseId) {
   let floorStore = await prisma.stores.findFirst({
@@ -37,57 +50,44 @@ async function getOrCreateFloorStoreAndShelf(warehouseId) {
   return { store: floorStore, shelf: floorShelf };
 }
 
-async function addStockToShelf(storeId, shelfId, variantId, qty) {
-  let stock = await prisma.stocks.findFirst({
-    where: {
-      StoreID: storeId,
-      ShelfID: shelfId,
-      VariantID: variantId
-    }
+async function addStockToShelf(storeId, shelfId, variantId, qty, uom = null) {
+  const variant = await prisma.variants.findUnique({ where: { VariantID: parseInt(variantId, 10) } });
+  if (!variant) return { baseQty: qty, baseUnit: 'PCS', factor: 1 };
+
+  const productVariants = await prisma.variants.findMany({ where: { ProductID: variant.ProductID } });
+  const { baseUnit } = getVariantUom(variant);
+  const factor = resolveTransactionUomFactor(uom, variant, productVariants);
+  const baseQty = Number(qty || 0) * factor;
+
+  await syncShelfPoolStocks(prisma, {
+    productId: variant.ProductID,
+    baseUnit,
+    storeId,
+    shelfId,
+    baseOnHandDelta: baseQty
   });
 
-  if (stock) {
-    await prisma.stocks.update({
-      where: { StockID: stock.StockID },
-      data: {
-        OnHandQty: (stock.OnHandQty || 0) + qty,
-        AvailableQty: (stock.AvailableQty || 0) + qty
-      }
-    });
-  } else {
-    await prisma.stocks.create({
-      data: {
-        StoreID: storeId,
-        ShelfID: shelfId,
-        VariantID: variantId,
-        OnHandQty: qty,
-        AvailableQty: qty,
-        ReservedQty: 0
-      }
-    });
-  }
+  return { baseQty, baseUnit, factor };
 }
 
-async function deductStockFromShelf(storeId, shelfId, variantId, qty) {
-  let stock = await prisma.stocks.findFirst({
-    where: {
-      StoreID: storeId,
-      ShelfID: shelfId,
-      VariantID: variantId
-    }
+async function deductStockFromShelf(storeId, shelfId, variantId, qty, uom = null) {
+  const variant = await prisma.variants.findUnique({ where: { VariantID: parseInt(variantId, 10) } });
+  if (!variant) return { baseQty: qty, baseUnit: 'PCS', factor: 1 };
+
+  const productVariants = await prisma.variants.findMany({ where: { ProductID: variant.ProductID } });
+  const { baseUnit } = getVariantUom(variant);
+  const factor = resolveTransactionUomFactor(uom, variant, productVariants);
+  const baseQty = Number(qty || 0) * factor;
+
+  await syncShelfPoolStocks(prisma, {
+    productId: variant.ProductID,
+    baseUnit,
+    storeId,
+    shelfId,
+    baseOnHandDelta: -baseQty
   });
 
-  if (stock) {
-    const newOnHand = Math.max(0, (stock.OnHandQty || 0) - qty);
-    const newAvail = Math.max(0, (stock.AvailableQty || 0) - qty);
-    await prisma.stocks.update({
-      where: { StockID: stock.StockID },
-      data: {
-        OnHandQty: newOnHand,
-        AvailableQty: newAvail
-      }
-    });
-  }
+  return { baseQty, baseUnit, factor };
 }
 
 const purchaseResolvers = {
@@ -337,8 +337,14 @@ const purchaseResolvers = {
           UOM: item.UOM || 'PCS'
         });
 
-        // Auto add to stock in Floor store & FL01 shelf!
-        await addStockToShelf(store.StoreID, shelf.ShelfID, parseInt(item.VariantID), qty);
+        // Auto add to stock in Floor store & FL01 shelf (UOM-converted & pool-synced)!
+        const { baseQty, baseUnit } = await addStockToShelf(
+          store.StoreID,
+          shelf.ShelfID,
+          parseInt(item.VariantID),
+          qty,
+          item.UOM
+        );
 
         // Record stock movement
         await prisma.stockMovements.create({
@@ -350,12 +356,14 @@ const purchaseResolvers = {
             ToShelf: shelf.ShelfCode || 'FL01',
             Qty: qty,
             Type: 'GRN_RECEIVED',
+            Reason: `PO GRN: +${qty} ${item.UOM || 'PCS'} (+${baseQty} ${baseUnit})`,
             Date: receivedAt,
             CreatedBy: receiverId,
             CreatedByName: receiverName
           }
         });
       }
+      await notifyAlifShopStockSync(po.WarehouseID);
 
       const grnNumber = `GRN-${String(po.POID).padStart(5, '0')}-${Date.now().toString().slice(-4)}`;
       const grn = await prisma.gRNs.create({
@@ -452,8 +460,14 @@ const purchaseResolvers = {
           UOM: item.UOM || 'PCS'
         });
 
-        // Auto add to stock in Floor store & FL01 shelf!
-        await addStockToShelf(store.StoreID, shelf.ShelfID, parseInt(item.VariantID), qty);
+        // Auto add to stock in Floor store & FL01 shelf (UOM-converted & pool-synced)!
+        const { baseQty, baseUnit } = await addStockToShelf(
+          store.StoreID,
+          shelf.ShelfID,
+          parseInt(item.VariantID),
+          qty,
+          item.UOM
+        );
 
         // Record stock movement
         await prisma.stockMovements.create({
@@ -465,12 +479,14 @@ const purchaseResolvers = {
             ToShelf: shelf.ShelfCode || 'FL01',
             Qty: qty,
             Type: 'DIRECT_PURCHASE_GRN',
+            Reason: `Direct GRN: +${qty} ${item.UOM || 'PCS'} (+${baseQty} ${baseUnit})`,
             Date: receivedAt,
             CreatedBy: receiverId,
             CreatedByName: receiverName
           }
         });
       }
+      await notifyAlifShopStockSync(WarehouseID);
 
       const grnNumber = `DGRN-${Date.now().toString().slice(-6)}`;
       const grn = await prisma.gRNs.create({
@@ -608,8 +624,14 @@ const purchaseResolvers = {
           Reason: item.Reason || Reason || 'Return to Vendor'
         });
 
-        // Deduct stock from Floor store & FL01 shelf!
-        await deductStockFromShelf(store.StoreID, shelf.ShelfID, parseInt(item.VariantID), qty);
+        // Deduct stock from Floor store & FL01 shelf (UOM-converted & pool-synced)!
+        const { baseQty, baseUnit } = await deductStockFromShelf(
+          store.StoreID,
+          shelf.ShelfID,
+          parseInt(item.VariantID),
+          qty,
+          item.UOM
+        );
 
         // Record stock movement
         const returnOfficerName = `${user.UserNameFirst || ''} ${user.UserNameLast || ''}`.trim() || 'Store Incharge';
@@ -622,12 +644,14 @@ const purchaseResolvers = {
             ToShelf: 'VENDOR_RETURN',
             Qty: qty,
             Type: 'PURCHASE_RETURN',
+            Reason: `Purchase Return: -${qty} ${item.UOM || 'PCS'} (-${baseQty} ${baseUnit})`,
             Date: new Date(),
             CreatedBy: user.UserID,
             CreatedByName: returnOfficerName
           }
         });
       }
+      await notifyAlifShopStockSync(WarehouseID);
 
       const returnNo = `RET-${Date.now().toString().slice(-6)}`;
       const pr = await prisma.purchaseReturns.create({

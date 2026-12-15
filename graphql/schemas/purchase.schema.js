@@ -118,6 +118,7 @@ const purchaseSchema = `#graphql
     Qty: Int!
     Price: Float
     Reason: String
+    UOM: String
   }
 
   extend type Query {

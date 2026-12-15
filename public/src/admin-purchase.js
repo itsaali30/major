@@ -670,7 +670,11 @@ const AdminPurchase = {
                            <tbody>
                               <tr v-for="it in grnForm.Items" :key="it.VariantID">
                                  <td class="small fw-bold">{{ it.VariantName }}</td>
-                                 <td class="small">{{ it.UOM }}</td>
+                                 <td>
+                                    <select class="form-select form-select-sm" v-model="it.UOM">
+                                       <option v-for="uom in getUOMsForItem(it)" :key="uom" :value="uom">{{ uom }}</option>
+                                    </select>
+                                 </td>
                                  <td>
                                     <input type="number" class="form-control form-control-sm text-center" min="1" v-model.number="it.Qty">
                                  </td>
@@ -744,7 +748,11 @@ const AdminPurchase = {
                         <tbody>
                            <tr v-for="(it, idx) in grnForm.Items" :key="idx">
                               <td class="small fw-bold">{{ it.VariantName }}</td>
-                              <td class="small">{{ it.UOM }}</td>
+                              <td>
+                                 <select class="form-select form-select-sm" v-model="it.UOM">
+                                    <option v-for="uom in getUOMsForItem(it)" :key="uom" :value="uom">{{ uom }}</option>
+                                 </select>
+                              </td>
                               <td>
                                  <input type="number" class="form-control form-control-sm text-center" min="1" v-model.number="it.Qty">
                               </td>
@@ -1449,6 +1457,8 @@ const AdminPurchase = {
               Size
               Color
               Unit
+              BaseUnit
+              ConversionFactor
               MRP
               SalePrice
             }
@@ -1469,6 +1479,8 @@ const AdminPurchase = {
               variantName: `${p.ProductName} (${v.Size || ''} ${v.Color || ''})`.trim(),
               SKU: v.SKU,
               Unit: v.Unit || 'PCS',
+              BaseUnit: v.BaseUnit || 'PCS',
+              ConversionFactor: v.ConversionFactor || 1,
               MRP: v.MRP,
               Cost: v.SalePrice || 0,
               product: p
@@ -1719,11 +1731,23 @@ const AdminPurchase = {
       this.showProductList = false;
     },
     getUOMsForItem(item) {
-      if (!item.ProductID) return [item.UOM];
-      return this.allVariants
-         .filter(v => v.ProductID === item.ProductID)
-         .map(v => v.Unit)
-         .filter((v, i, a) => v && a.indexOf(v) === i);
+      const baseVariant = this.allVariants.find(v => v.VariantID === item.VariantID);
+      const pid = item.ProductID || (baseVariant ? baseVariant.ProductID : null);
+      const baseUnit = (baseVariant?.BaseUnit || 'PCS').toUpperCase();
+      const set = new Set();
+      if (item.UOM) set.add(item.UOM);
+      if (pid) {
+        this.allVariants
+          .filter(v => v.ProductID === pid)
+          .forEach(v => { if (v.Unit) set.add(v.Unit); });
+      }
+      const familyDefaults = {
+        PCS: ['PCS', 'PAIR', 'DOZEN'],
+        GM: ['GM', '100GM', '250GM', '500GM', 'KG'],
+        ML: ['ML', '250ML', '500ML', 'L']
+      };
+      (familyDefaults[baseUnit] || ['PCS', 'DOZEN']).forEach(u => set.add(u));
+      return Array.from(set);
     },
     handleUOMChange(item) {
       const newVariant = this.allVariants.find(v => v.ProductID === item.ProductID && v.Unit === item.UOM);
@@ -1840,13 +1864,17 @@ const AdminPurchase = {
       if (po) {
         this.grnForm.MerchantID = po.MerchantID;
         this.grnForm.WarehouseID = po.WarehouseID;
-        this.grnForm.Items = (po.Items || []).map(i => ({
-          VariantID: i.VariantID,
-          VariantName: i.VariantName,
-          UOM: i.UOM || 'PCS',
-          Qty: i.Qty || 1,
-          Cost: i.Cost || 0
-        }));
+        this.grnForm.Items = (po.Items || []).map(i => {
+          const v = this.allVariants.find(av => av.VariantID === i.VariantID);
+          return {
+            VariantID: i.VariantID,
+            ProductID: v ? v.ProductID : null,
+            VariantName: i.VariantName,
+            UOM: i.UOM || (v ? v.Unit : 'PCS'),
+            Qty: i.Qty || 1,
+            Cost: i.Cost || 0
+          };
+        });
       }
     },
     searchGRNProducts() {
@@ -1865,6 +1893,7 @@ const AdminPurchase = {
     addGRNItem(v) {
       this.grnForm.Items.push({
          VariantID: v.VariantID,
+         ProductID: v.ProductID,
          VariantName: v.variantName,
          UOM: v.Unit || 'PCS',
          Qty: 1,

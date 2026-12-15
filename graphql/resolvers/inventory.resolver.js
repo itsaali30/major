@@ -1,5 +1,6 @@
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
+const { getVariantUom, syncShelfPoolStocks } = require('../../utils/uomStock');
 
 const inventoryResolvers = {
   Query: {
@@ -146,16 +147,31 @@ const inventoryResolvers = {
 
   Mutation: {
     updateStock: async (_, { StoreID, VariantID, OnHandQty, ReservedQty, ShelfID }) => {
+      const storeId = parseInt(StoreID);
+      const variantId = parseInt(VariantID);
       const resv = ReservedQty || 0;
-      const avail = Math.max(0, OnHandQty - resv);
-      
+      const variant = await prisma.variants.findUnique({ where: { VariantID: variantId } });
+
       const existing = await prisma.stocks.findFirst({
-        where: { 
-          StoreID: parseInt(StoreID),
-          VariantID: parseInt(VariantID)
-        }
+        where: { StoreID: storeId, VariantID: variantId }
       });
 
+      const targetShelfId = ShelfID ? parseInt(ShelfID) : (existing?.ShelfID ?? variant?.ShelfID ?? 0);
+      if (variant) {
+        const { baseUnit, conversionFactor } = getVariantUom(variant);
+        const updatedRows = await syncShelfPoolStocks(prisma, {
+          productId: variant.ProductID,
+          baseUnit,
+          storeId,
+          shelfId: targetShelfId,
+          absoluteBaseOnHand: parseInt(OnHandQty) * conversionFactor,
+          absoluteBaseReserved: resv * conversionFactor
+        });
+        const match = updatedRows.find((r) => r.VariantID === variantId);
+        if (match) return match;
+      }
+
+      const avail = Math.max(0, OnHandQty - resv);
       if (existing) {
         return await prisma.stocks.update({
           where: { StockID: existing.StockID },
@@ -163,21 +179,20 @@ const inventoryResolvers = {
             OnHandQty: parseInt(OnHandQty),
             ReservedQty: resv,
             AvailableQty: avail,
-            ShelfID: ShelfID ? parseInt(ShelfID) : existing.ShelfID
-          }
-        });
-      } else {
-        return await prisma.stocks.create({
-          data: {
-            StoreID: parseInt(StoreID),
-            VariantID: parseInt(VariantID),
-            ShelfID: ShelfID ? parseInt(ShelfID) : 0,
-            OnHandQty: parseInt(OnHandQty),
-            ReservedQty: resv,
-            AvailableQty: avail
+            ShelfID: targetShelfId
           }
         });
       }
+      return await prisma.stocks.create({
+        data: {
+          StoreID: storeId,
+          VariantID: variantId,
+          ShelfID: targetShelfId,
+          OnHandQty: parseInt(OnHandQty),
+          ReservedQty: resv,
+          AvailableQty: avail
+        }
+      });
     },
 
     adjustStock: async (_, { StockID, Adjustment }) => {
@@ -185,7 +200,21 @@ const inventoryResolvers = {
         where: { StockID: parseInt(StockID) }
       });
       if (!current) throw new Error('Stock record not found');
-      
+
+      const variant = await prisma.variants.findUnique({ where: { VariantID: current.VariantID } });
+      if (variant) {
+        const { baseUnit, conversionFactor } = getVariantUom(variant);
+        const updatedRows = await syncShelfPoolStocks(prisma, {
+          productId: variant.ProductID,
+          baseUnit,
+          storeId: current.StoreID,
+          shelfId: current.ShelfID,
+          baseOnHandDelta: parseInt(Adjustment) * conversionFactor
+        });
+        const match = updatedRows.find((r) => r.VariantID === current.VariantID);
+        if (match) return match;
+      }
+
       const newOnHand = Math.max(0, (current.OnHandQty || 0) + parseInt(Adjustment));
       const resv = current.ReservedQty || 0;
       const newAvail = Math.max(0, newOnHand - resv);

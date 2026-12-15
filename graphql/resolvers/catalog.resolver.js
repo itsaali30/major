@@ -1,5 +1,46 @@
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
+const {
+  inferUomMeta,
+  getVariantUom,
+  parseVariantImages,
+  serializeVariantImages,
+  syncVariantWithProductPool
+} = require('../../utils/uomStock');
+
+async function getVariantBaseStockTotal(variant) {
+  const { baseUnit } = getVariantUom(variant);
+  const allVars = await prisma.variants.findMany({ where: { ProductID: variant.ProductID } });
+  const compatVars = allVars.filter((v) => getVariantUom(v).baseUnit === baseUnit);
+  const compatIds = compatVars.map((v) => v.VariantID);
+  if (compatIds.length === 0) return 0;
+
+  const stocks = await prisma.stocks.findMany({ where: { VariantID: { in: compatIds } } });
+  const stores = await prisma.stores.findMany();
+  const blocked = new Set();
+  for (const st of stores) {
+    const n = `${st.StoreName || ''} ${st.Type || ''}`.toLowerCase();
+    if (['expired', 'damage', 'damange', 'return'].some((b) => n.includes(b))) {
+      blocked.add(st.StoreID);
+    }
+  }
+
+  const poolMap = new Map();
+  for (const s of stocks) {
+    if (blocked.has(s.StoreID)) continue;
+    const v = compatVars.find((cv) => cv.VariantID === s.VariantID);
+    const factor = getVariantUom(v).conversionFactor;
+    const baseAvail = s.BaseAvailableQty !== null && s.BaseAvailableQty !== undefined
+      ? Math.max(0, Number(s.BaseAvailableQty))
+      : Math.max(0, Number(s.AvailableQty ?? s.OnHandQty ?? 0)) * factor;
+    const key = `${s.StoreID}:${s.ShelfID}`;
+    const prev = poolMap.get(key) || 0;
+    if (baseAvail > prev) poolMap.set(key, baseAvail);
+  }
+  let totalBase = 0;
+  for (const val of poolMap.values()) totalBase += val;
+  return totalBase;
+}
 
 const catalogResolvers = {
   Query: {
@@ -282,27 +323,50 @@ const catalogResolvers = {
         data.MRP = String(data.MRP);
       }
       if (data.ExpiryDate) data.ExpiryDate = new Date(data.ExpiryDate);
+
+      // Normalize multi-photos (ImageURL + Images)
+      const imgPayload = serializeVariantImages(data.ImageURL, data.Images);
+      data.ImageURL = imgPayload.ImageURL;
+      data.Images = imgPayload.Images;
+
+      // Normalize UOM BaseUnit & ConversionFactor
+      const inferred = inferUomMeta(data.Unit, data.Size, data.Weight);
+      data.BaseUnit = data.BaseUnit ? String(data.BaseUnit).trim().toUpperCase() : inferred.baseUnit;
+      const parsedFactor = Number(data.ConversionFactor);
+      data.ConversionFactor = (Number.isFinite(parsedFactor) && parsedFactor > 0) ? parsedFactor : inferred.conversionFactor;
+
       const variant = await prisma.variants.create({ data });
       try {
-        const store = await prisma.stores.findFirst();
-        if (store) {
-          await prisma.stocks.create({
-            data: {
-              StoreID: store.StoreID,
-              VariantID: variant.VariantID,
-              ShelfID: variant.ShelfID,
-              OnHandQty: 0,
-              ReservedQty: 0,
-              AvailableQty: 0
-            }
-          });
+        await syncVariantWithProductPool(prisma, variant);
+        const hasAnyStock = await prisma.stocks.findFirst({ where: { VariantID: variant.VariantID } });
+        if (!hasAnyStock) {
+          const store = await prisma.stores.findFirst();
+          if (store) {
+            await prisma.stocks.create({
+              data: {
+                StoreID: store.StoreID,
+                VariantID: variant.VariantID,
+                ShelfID: variant.ShelfID,
+                OnHandQty: 0,
+                ReservedQty: 0,
+                AvailableQty: 0,
+                BaseOnHandQty: 0,
+                BaseReservedQty: 0,
+                BaseAvailableQty: 0
+              }
+            });
+          }
         }
       } catch (e) {
-        console.warn('Initial stock create error:', e.message);
+        console.warn('Initial stock sync error:', e.message);
       }
       return variant;
     },
     updateVariant: async (_, { VariantID, ...data }) => {
+      const vid = parseInt(VariantID);
+      const existing = await prisma.variants.findUnique({ where: { VariantID: vid } });
+      if (!existing) throw new Error('Variant not found');
+
       const updateData = { ...data };
       if (updateData.ExpiryDate) updateData.ExpiryDate = new Date(updateData.ExpiryDate);
       if (updateData.ShelfID) updateData.ShelfID = parseInt(updateData.ShelfID);
@@ -315,10 +379,56 @@ const catalogResolvers = {
       if (updateData.MRP !== undefined && updateData.MRP !== null) {
         updateData.MRP = String(updateData.MRP);
       }
-      return await prisma.variants.update({
-        where: { VariantID: parseInt(VariantID) },
+
+      if (updateData.ImageURL !== undefined || updateData.Images !== undefined) {
+        const imgPayload = serializeVariantImages(
+          updateData.ImageURL !== undefined ? updateData.ImageURL : existing.ImageURL,
+          updateData.Images !== undefined ? updateData.Images : parseVariantImages(existing.ImageURL, existing.Images)
+        );
+        updateData.ImageURL = imgPayload.ImageURL;
+        updateData.Images = imgPayload.Images;
+      }
+
+      const uomTouched =
+        updateData.Unit !== undefined ||
+        updateData.Size !== undefined ||
+        updateData.Weight !== undefined ||
+        updateData.BaseUnit !== undefined ||
+        updateData.ConversionFactor !== undefined;
+
+      if (uomTouched) {
+        const nextUnit = updateData.Unit !== undefined ? updateData.Unit : existing.Unit;
+        const nextSize = updateData.Size !== undefined ? updateData.Size : existing.Size;
+        const nextWeight = updateData.Weight !== undefined ? updateData.Weight : existing.Weight;
+        const inferred = inferUomMeta(nextUnit, nextSize, nextWeight);
+
+        if (updateData.BaseUnit !== undefined && updateData.BaseUnit !== null && String(updateData.BaseUnit).trim() !== '') {
+          updateData.BaseUnit = String(updateData.BaseUnit).trim().toUpperCase();
+        } else if (!existing.BaseUnit || updateData.Unit !== undefined) {
+          updateData.BaseUnit = inferred.baseUnit;
+        }
+
+        if (updateData.ConversionFactor !== undefined && updateData.ConversionFactor !== null && Number(updateData.ConversionFactor) > 0) {
+          updateData.ConversionFactor = Number(updateData.ConversionFactor);
+        } else if (!existing.ConversionFactor || updateData.Unit !== undefined) {
+          updateData.ConversionFactor = inferred.conversionFactor;
+        }
+      }
+
+      const updated = await prisma.variants.update({
+        where: { VariantID: vid },
         data: updateData
       });
+
+      if (uomTouched) {
+        try {
+          await syncVariantWithProductPool(prisma, updated);
+        } catch (e) {
+          console.warn('Variant UOM stock sync warning:', e.message);
+        }
+      }
+
+      return updated;
     },
     deleteVariant: async (_, { VariantID }) => {
       const vid = parseInt(VariantID);
@@ -360,6 +470,17 @@ const catalogResolvers = {
   Variant: {
     product: async (parent) => {
       return await prisma.products.findUnique({ where: { ProductID: parent.ProductID } });
+    },
+    Images: (parent) => parseVariantImages(parent.ImageURL, parent.Images),
+    BaseUnit: (parent) => getVariantUom(parent).baseUnit,
+    ConversionFactor: (parent) => getVariantUom(parent).conversionFactor,
+    StockQty: async (parent) => {
+      const { conversionFactor } = getVariantUom(parent);
+      const totalBase = await getVariantBaseStockTotal(parent);
+      return Math.floor((totalBase + 1e-9) / conversionFactor);
+    },
+    BaseStockQty: async (parent) => {
+      return await getVariantBaseStockTotal(parent);
     },
     CreatedAt: (parent) => parent.CreatedAt ? new Date(parent.CreatedAt).toISOString() : null,
     ExpiryDate: (parent) => parent.ExpiryDate ? new Date(parent.ExpiryDate).toISOString() : null

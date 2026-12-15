@@ -137,6 +137,7 @@ const AdminUsers = {
                       <option value="admin">Admin</option>
                       <optgroup label="Operations">
                         <option value="manager">Manager</option>
+                        <option value="incharger">Incharger</option>
                         <option value="incharge">Incharge</option>
                         <option value="putter">Putter</option>
                         <option value="picker">Picker</option>
@@ -149,6 +150,8 @@ const AdminUsers = {
                       </optgroup>
                       <optgroup label="Logistics">
                         <option value="cluster">Cluster Manager</option>
+                        <option value="fleet-manager">Fleet Manager</option>
+                        <option value="fleet-coach">Fleet Coach</option>
                         <option value="feltmanager">Felt Manager</option>
                         <option value="rider">Rider</option>
                         <option value="coach">Coach</option>
@@ -278,6 +281,7 @@ const AdminUsers = {
         'admin': 'bg-danger',
         'manager': 'bg-info text-dark',
         'incharge': 'bg-warning text-dark',
+        'incharger': 'bg-warning text-dark',
         'putter': 'bg-secondary',
         'picker': 'bg-secondary',
         'accountmanager': 'bg-dark bg-gradient',
@@ -286,6 +290,8 @@ const AdminUsers = {
         'purchase': 'bg-primary',
         'cluster': 'bg-dark',
         'feltmanager': 'bg-info',
+        'fleet-manager': 'bg-info text-dark',
+        'fleet-coach': 'bg-primary',
         'rider': 'bg-success',
         'coach': 'bg-primary bg-gradient',
         'user': 'bg-primary'

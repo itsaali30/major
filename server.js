@@ -26,6 +26,8 @@ const multer = require('multer');
 const { minioClient, bucketName, bankBucketName, docBucketName, productBucketName } = require('./minio-config');
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
+const { getVariantUom, syncShelfPoolStocks } = require('./utils/uomStock');
+const createSalesRouter = require('./routes/sales.routes');
 
 const upload = multer({ storage: multer.memoryStorage() });
 
@@ -163,6 +165,33 @@ app.post('/upload-catalog-image', upload.single('image'), async (req, res) => {
     res.json({ success: true, imageUrl: minioUrl });
   } catch (err) {
     console.error('Catalog upload error:', err);
+    res.status(500).json({ error: 'Upload failed', details: err.message });
+  }
+});
+
+app.post('/upload-catalog-images', upload.array('images', 10), async (req, res) => {
+  try {
+    const token = req.headers.authorization?.replace('Bearer ', '');
+    if (!token) return res.status(401).json({ error: 'Not authenticated' });
+
+    const decoded = jwt.verify(token, JWT_SECRET);
+    if (!decoded || !decoded.UserID) return res.status(401).json({ error: 'Invalid token' });
+
+    if (!req.files || req.files.length === 0) return res.status(400).json({ error: 'No files uploaded' });
+
+    const imageUrls = [];
+    for (let i = 0; i < req.files.length; i++) {
+      const f = req.files[i];
+      const fileName = `catalog-${Date.now()}-${i}${path.extname(f.originalname)}`;
+      await minioClient.putObject(productBucketName, fileName, f.buffer, f.size, {
+        'Content-Type': f.mimetype
+      });
+      imageUrls.push(`/storage/${productBucketName}/${fileName}`);
+    }
+
+    res.json({ success: true, imageUrls });
+  } catch (err) {
+    console.error('Catalog multi-upload error:', err);
     res.status(500).json({ error: 'Upload failed', details: err.message });
   }
 });
@@ -1386,13 +1415,30 @@ app.post('/api/admin/inventory/audit-adjust', async (req, res) => {
       where: { VariantID: vId, StoreID: sId }
     });
 
-    if (stock) {
+    const variant = await prisma.variants.findUnique({ where: { VariantID: vId } });
+    const targetShelfId = shelfId ? parseInt(shelfId) : (stock?.ShelfID ?? variant?.ShelfID ?? 1);
+
+    if (variant) {
+      const { baseUnit, conversionFactor } = getVariantUom(variant);
+      await syncShelfPoolStocks(prisma, {
+        productId: variant.ProductID,
+        baseUnit,
+        storeId: sId,
+        shelfId: targetShelfId,
+        absoluteBaseOnHand: countedQty * conversionFactor
+      });
+      const stStore = await prisma.stores.findUnique({ where: { StoreID: sId } });
+      if (stStore?.WarehouseID) {
+        const baseUrl = process.env.ALIF_SHOP_URL || 'http://alif-shop:3003';
+        fetch(`${baseUrl}/api/admin/sync-warehouse/${stStore.WarehouseID}`, { method: 'POST' }).catch(() => {});
+      }
+    } else if (stock) {
       await prisma.stocks.update({
         where: { StockID: stock.StockID },
         data: {
           OnHandQty: countedQty,
           AvailableQty: Math.max(0, countedQty - (stock.ReservedQty || 0)),
-          ShelfID: shelfId ? parseInt(shelfId) : stock.ShelfID
+          ShelfID: targetShelfId
         }
       });
     } else {
@@ -1400,7 +1446,7 @@ app.post('/api/admin/inventory/audit-adjust', async (req, res) => {
         data: {
           VariantID: vId,
           StoreID: sId,
-          ShelfID: shelfId ? parseInt(shelfId) : null,
+          ShelfID: targetShelfId,
           OnHandQty: countedQty,
           AvailableQty: countedQty,
           ReservedQty: 0
@@ -1454,6 +1500,8 @@ app.post('/api/admin/inventory/audit-adjust', async (req, res) => {
   }
 });
 
+
+app.use('/api/admin', createSalesRouter(prisma));
 
 async function startServer() {
   const server = new ApolloServer({

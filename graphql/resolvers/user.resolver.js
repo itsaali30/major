@@ -24,18 +24,18 @@ const canManageUserApproval = (approverRole, targetRole) => {
   
   // Level 2 (admin) has oversight over all lower roles and regular users
   if (approverRole === 'admin') {
-    return ['user', 'manager', 'accountmanager', 'cluster', 'incharge', 'accountant', 'feltmanager', 'putter', 'picker', 'audit', 'purchase', 'pricecontroller', 'rider', 'coach'].includes(targetRole);
+    return ['user', 'manager', 'accountmanager', 'cluster', 'incharge', 'incharger', 'accountant', 'feltmanager', 'fleet-manager', 'fleet-coach', 'putter', 'picker', 'audit', 'purchase', 'pricecontroller', 'rider', 'coach'].includes(targetRole);
   }
   
   // Level 3 approves Level 4 (and their verticals) plus users
-  if (approverRole === 'manager') return ['incharge', 'putter', 'picker', 'user'].includes(targetRole);
+  if (approverRole === 'manager') return ['incharge', 'incharger', 'putter', 'picker', 'user'].includes(targetRole);
   if (approverRole === 'accountmanager') return ['accountant', 'audit', 'purchase', 'pricecontroller'].includes(targetRole);
-  if (approverRole === 'cluster') return ['feltmanager', 'rider', 'coach'].includes(targetRole);
+  if (approverRole === 'cluster') return ['feltmanager', 'fleet-manager', 'fleet-coach', 'rider', 'coach'].includes(targetRole);
 
   // Level 4 approves Level 5 (Specific verticals)
-  if (approverRole === 'incharge') return ['putter', 'picker'].includes(targetRole);
+  if (approverRole === 'incharge' || approverRole === 'incharger') return ['putter', 'picker'].includes(targetRole);
   if (approverRole === 'accountant') return ['audit', 'purchase', 'pricecontroller'].includes(targetRole);
-  if (approverRole === 'feltmanager') return ['rider', 'coach'].includes(targetRole);
+  if (approverRole === 'feltmanager' || approverRole === 'fleet-manager' || approverRole === 'fleet-coach') return ['rider', 'coach'].includes(targetRole);
   
   return false;
 };
@@ -106,24 +106,24 @@ const resolvers = {
         allowedRolesToApprove = undefined; // Superadmin sees all pending
       } 
       else if (role === 'admin') {
-        allowedRolesToApprove = ['user', 'manager', 'accountmanager', 'cluster', 'incharge', 'accountant', 'feltmanager', 'putter', 'picker', 'audit', 'purchase', 'pricecontroller', 'rider', 'coach'];
+        allowedRolesToApprove = ['user', 'manager', 'accountmanager', 'cluster', 'incharge', 'incharger', 'accountant', 'feltmanager', 'fleet-manager', 'fleet-coach', 'putter', 'picker', 'audit', 'purchase', 'pricecontroller', 'rider', 'coach'];
       }
       else if (role === 'manager') {
-        allowedRolesToApprove = ['incharge', 'putter', 'picker', 'user'];
+        allowedRolesToApprove = ['incharge', 'incharger', 'putter', 'picker', 'user'];
       }
       else if (role === 'accountmanager') {
         allowedRolesToApprove = ['accountant', 'audit', 'purchase', 'pricecontroller'];
       }
       else if (role === 'cluster') {
-        allowedRolesToApprove = ['feltmanager', 'rider', 'coach'];
+        allowedRolesToApprove = ['feltmanager', 'fleet-manager', 'fleet-coach', 'rider', 'coach'];
       }
-      else if (role === 'incharge') {
+      else if (role === 'incharge' || role === 'incharger') {
         allowedRolesToApprove = ['putter', 'picker'];
       }
       else if (role === 'accountant') {
         allowedRolesToApprove = ['audit', 'purchase', 'pricecontroller'];
       }
-      else if (role === 'feltmanager') {
+      else if (role === 'feltmanager' || role === 'fleet-manager' || role === 'fleet-coach') {
         allowedRolesToApprove = ['rider', 'coach'];
       }
       else {

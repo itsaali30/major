@@ -109,10 +109,11 @@ const AdminCatalog = {
               <thead class="bg-dark text-white small text-uppercase fw-bold">
                 <tr>
                   <th style="width: 50px;" class="ps-3"><input type="checkbox" class="form-check-input" @change="toggleFullCatalogSelection($event.target.checked)"></th>
-                  <th style="min-width: 250px;">Product & Branding</th>
+                  <th style="min-width: 240px;">Product & Branding</th>
                   <th style="min-width: 150px;">SKU / Specs</th>
-                  <th style="min-width: 120px;">Pricing</th>
-                  <th style="min-width: 130px;">Status</th>
+                  <th style="min-width: 170px;">Unit of Measure</th>
+                  <th style="min-width: 110px;">Pricing</th>
+                  <th style="min-width: 120px;">Status</th>
                   <th class="text-end pe-3">Actions</th>
                 </tr>
               </thead>
@@ -125,7 +126,7 @@ const AdminCatalog = {
                        <input v-if="group.variants.length > 0" type="checkbox" class="form-check-input" :checked="isProductSelected(group.product.ProductID)" @change="toggleProductSelection(group.product.ProductID, $event.target.checked)">
                        <i v-else class="bi bi-dot text-muted fs-4"></i>
                     </td>
-                    <td colspan="5">
+                    <td colspan="6">
                        <div class="d-flex flex-wrap align-items-center gap-3 py-1">
                           <img :src="formatImg(group.product.ImageURL, 'https://placehold.co/40x40?text=P')" onerror="this.src='https://placehold.co/40x40?text=P'" class="rounded border shadow-sm" style="width: 44px; height: 44px; object-fit: cover;">
                           <div>
@@ -161,7 +162,7 @@ const AdminCatalog = {
                   <!-- Zero Variants Notice for empty product -->
                   <tr v-if="group.variants.length === 0" class="variant-row">
                     <td class="ps-4 text-muted small text-center">-</td>
-                    <td colspan="5" class="py-3 ps-3 bg-white">
+                    <td colspan="6" class="py-3 ps-3 bg-white">
                        <div class="d-flex align-items-center gap-3">
                           <span class="badge bg-warning-subtle text-warning-emphasis p-2"><i class="bi bi-exclamation-circle me-1"></i> No variants created yet</span>
                           <span class="text-muted small">This product is created, but it requires at least one variant (size/color/price) to appear on the storefront.</span>
@@ -179,17 +180,34 @@ const AdminCatalog = {
                     </td>
                     <td>
                        <div class="d-flex align-items-center ps-3">
-                          <img :src="formatImg(v.ImageURL || group.product.ImageURL, 'https://placehold.co/40x40?text=V')" class="rounded-circle border me-3" style="width: 32px; height: 32px; object-fit: cover;" onerror="this.src='https://placehold.co/40x40?text=V'">
+                          <div class="position-relative me-3">
+                             <img :src="formatImg(v.ImageURL || group.product.ImageURL, 'https://placehold.co/40x40?text=V')" class="rounded-circle border" style="width: 36px; height: 36px; object-fit: cover;" onerror="this.src='https://placehold.co/40x40?text=V'">
+                             <span v-if="v.Images && v.Images.length > 1" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-dark" style="font-size: 0.6rem;">
+                                {{ v.Images.length }}
+                             </span>
+                          </div>
                           <div>
-                             <div class="small fw-bold">{{ group.product.ProductName }} - {{ v.Size || v.Color || 'Default' }}</div>
-                             <div class="x-small text-muted" v-if="v.Unit">Unit: {{ v.Unit }}</div>
+                             <div class="small fw-bold">{{ group.product.ProductName }} - {{ v.Size || v.Color || v.Unit || 'Default' }}</div>
+                             <div class="x-small text-muted" v-if="v.Images && v.Images.length > 1">{{ v.Images.length }} photos uploaded</div>
                           </div>
                        </div>
                     </td>
                     <td>
                        <div class="small fw-bold text-primary">{{ v.SKU }}</div>
-                       <div class="small text-muted" v-if="v.Size || v.Color">{{ v.Size || '-' }} / {{ v.Color || '-' }} / {{ v.Weight ? v.Weight+'kg' : '-' }}</div>
+                       <div class="small text-muted" v-if="v.Size || v.Color || v.Weight">{{ v.Size || '-' }} / {{ v.Color || '-' }} / {{ v.Weight ? v.Weight+'kg' : '-' }}</div>
                        <div class="x-small text-muted">Shelf: #{{ v.ShelfID }}</div>
+                    </td>
+                    <td>
+                       <div class="d-flex align-items-center gap-1 flex-wrap">
+                          <span class="badge bg-primary-subtle text-primary-emphasis fw-bold">{{ v.Unit || 'PCS' }}</span>
+                          <span class="badge bg-light text-dark border x-small">
+                             1 {{ v.Unit || 'PCS' }} = {{ v.ConversionFactor || 1 }} {{ v.BaseUnit || 'PCS' }}
+                          </span>
+                       </div>
+                       <div class="x-small mt-1 fw-semibold" :class="(v.StockQty || 0) > 0 ? 'text-success' : 'text-danger'">
+                          Stock: {{ v.StockQty ?? 0 }} {{ v.Unit || 'PCS' }}
+                          <span v-if="(v.ConversionFactor || 1) !== 1" class="text-muted fw-normal">({{ v.BaseStockQty ?? 0 }} {{ v.BaseUnit || 'PCS' }})</span>
+                       </div>
                     </td>
                     <td>
                        <div class="text-decoration-line-through text-muted small" style="font-size: 0.75rem;">₹{{ v.MRP }}</div>
@@ -212,7 +230,7 @@ const AdminCatalog = {
 
                 <!-- Loading / Empty states -->
                 <tr v-if="groupedVariants.length === 0 && !loading">
-                   <td colspan="6" class="text-center py-5 text-muted">
+                   <td colspan="7" class="text-center py-5 text-muted">
                       <i class="bi bi-search display-3 opacity-25"></i>
                       <p class="mt-3 fw-bold fs-5">No products or variants found</p>
                       <p class="small">Click "+ Product" above to create your first catalog item or adjust filters.</p>
@@ -220,7 +238,7 @@ const AdminCatalog = {
                    </td>
                 </tr>
                 <tr v-if="loading">
-                   <td colspan="6" class="text-center py-5">
+                   <td colspan="7" class="text-center py-5">
                       <div class="spinner-grow text-primary" role="status"></div>
                       <p class="mt-3 text-muted fw-bold">Syncing catalog with central repository...</p>
                    </td>
@@ -449,8 +467,52 @@ const AdminCatalog = {
                         <input type="text" class="form-control shadow-none" v-model="formData.SKU" required placeholder="e.g. AML-TZ-500ML">
                      </div>
                      <div class="col-md-6">
-                        <label class="form-label fw-bold small text-muted">Unit</label>
-                        <input type="text" class="form-control shadow-none" v-model="formData.Unit" placeholder="e.g. PACK, PCS, BOX, BOTTLE">
+                        <label class="form-label fw-bold small text-muted">Shelf / Rack ID *</label>
+                        <input type="number" class="form-control border-warning-subtle shadow-none" v-model="formData.ShelfID" required placeholder="1">
+                     </div>
+                     <div class="col-12 p-3 bg-light rounded-3 border">
+                        <label class="form-label fw-bold small text-dark mb-2"><i class="bi bi-rulers me-1 text-primary"></i> Unit of Measure (UOM) & Stock Conversion</label>
+                        <div class="row g-2 align-items-end">
+                           <div class="col-md-4">
+                              <label class="form-label x-small fw-bold text-muted mb-1">Display Unit *</label>
+                              <input type="text" list="uomSuggestions" class="form-control form-control-sm shadow-none fw-bold" v-model="formData.Unit" @input="onVariantUnitInput" placeholder="e.g. PCS, DOZEN, 100GM, KG">
+                              <datalist id="uomSuggestions">
+                                 <option value="PCS"></option>
+                                 <option value="PC"></option>
+                                 <option value="DOZEN"></option>
+                                 <option value="PACK"></option>
+                                 <option value="BOX"></option>
+                                 <option value="GM"></option>
+                                 <option value="100GM"></option>
+                                 <option value="250GM"></option>
+                                 <option value="500GM"></option>
+                                 <option value="KG"></option>
+                                 <option value="ML"></option>
+                                 <option value="500ML"></option>
+                                 <option value="L"></option>
+                              </datalist>
+                           </div>
+                           <div class="col-md-4">
+                              <label class="form-label x-small fw-bold text-muted mb-1">Base Stock Unit</label>
+                              <select class="form-select form-select-sm fw-bold" v-model="formData.BaseUnit">
+                                 <option value="PCS">PCS (Count Pool)</option>
+                                 <option value="GM">GM (Weight Pool)</option>
+                                 <option value="ML">ML (Volume Pool)</option>
+                              </select>
+                           </div>
+                           <div class="col-md-4">
+                              <label class="form-label x-small fw-bold text-muted mb-1">Qty in Base Unit (1 {{ formData.Unit || 'Unit' }} =)</label>
+                              <div class="input-group input-group-sm">
+                                 <input type="number" step="0.001" min="0.001" class="form-control fw-bold" v-model.number="formData.ConversionFactor" placeholder="1">
+                                 <span class="input-group-text fw-bold">{{ formData.BaseUnit || 'PCS' }}</span>
+                              </div>
+                           </div>
+                        </div>
+                        <div class="x-small text-muted mt-2">
+                           <i class="bi bi-arrow-left-right text-success me-1"></i>
+                           <strong>1 {{ formData.Unit || 'Unit' }} = {{ formData.ConversionFactor || 1 }} {{ formData.BaseUnit || 'PCS' }}</strong>.
+                           Variants sharing the same Product &amp; Base Unit automatically sync stock on purchase &amp; sale!
+                        </div>
                      </div>
                      <div class="col-md-6">
                         <label class="form-label fw-bold small text-muted">Label Price (MRP) *</label>
@@ -468,7 +530,7 @@ const AdminCatalog = {
                      </div>
                      <div class="col-md-4">
                         <label class="form-label fw-bold small text-muted">Size Specs</label>
-                        <input type="text" class="form-control" v-model="formData.Size" placeholder="e.g. 500ml, 1kg, XL">
+                        <input type="text" class="form-control" v-model="formData.Size" @input="onVariantSpecsChange" placeholder="e.g. 500ml, 1kg, XL">
                      </div>
                      <div class="col-md-4">
                         <label class="form-label fw-bold small text-muted">Color</label>
@@ -476,20 +538,50 @@ const AdminCatalog = {
                      </div>
                      <div class="col-md-4">
                         <label class="form-label fw-bold small text-muted">Gross Wt (KG)</label>
-                        <input type="number" step="0.01" class="form-control" v-model="formData.Weight" placeholder="e.g. 0.5">
+                        <input type="number" step="0.01" class="form-control" v-model="formData.Weight" @input="onVariantSpecsChange" placeholder="e.g. 0.5">
                      </div>
-                     <div class="col-md-6">
-                        <label class="form-label fw-bold small text-muted">Shelf / Rack ID *</label>
-                        <input type="number" class="form-control border-warning-subtle shadow-none" v-model="formData.ShelfID" required placeholder="1">
-                     </div>
-                     <div class="col-12 p-3 bg-light rounded-3 d-flex align-items-center gap-4">
-                        <div class="border shadow-sm rounded-3 overflow-hidden bg-white" style="width: 70px; height: 70px;">
-                           <img :src="formatImg(formData.ImageURL, 'https://placehold.co/70x70?text=IMG')" onerror="this.src='https://placehold.co/70x70?text=IMG'" class="w-100 h-100 object-fit-cover">
+                     <div class="col-12 p-3 bg-light rounded-3 border">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                           <label class="form-label fw-bold small mb-0">
+                              <i class="bi bi-images me-1 text-primary"></i> Variant Specific Photo
+                              <span class="badge bg-dark ms-1">{{ variantPhotoList.length }}</span>
+                           </label>
+                           <div class="d-flex gap-2">
+                              <input type="file" ref="morePhotoInput" class="d-none" multiple accept="image/*" @change="handleAddMorePhotosUpload($event)">
+                              <button type="button" class="btn btn-sm btn-primary fw-bold" @click="$refs.morePhotoInput && $refs.morePhotoInput.click()" :disabled="saving">
+                                 <i class="bi bi-plus-circle me-1"></i> Add More Photo
+                              </button>
+                           </div>
                         </div>
-                        <div class="flex-grow-1">
-                           <label class="form-label fw-bold small mb-1">Variant Specific Photo</label>
-                           <input type="file" class="form-control form-control-sm mb-1" @change="handleImageUpload($event, 'ImageURL')" accept="image/*">
-                           <input type="text" class="form-control form-control-sm" v-model="formData.ImageURL" placeholder="or paste image URL">
+
+                        <!-- Gallery Thumbnails -->
+                        <div class="d-flex flex-wrap gap-2 mb-3" v-if="variantPhotoList.length > 0">
+                           <div v-for="(imgUrl, idx) in variantPhotoList" :key="idx" class="position-relative border rounded-3 bg-white p-1 shadow-sm" style="width: 86px;">
+                              <img :src="formatImg(imgUrl, 'https://placehold.co/76x76?text=IMG')" onerror="this.src='https://placehold.co/76x76?text=IMG'" class="rounded w-100" style="height: 68px; object-fit: cover;">
+                              <span v-if="idx === 0" class="badge bg-success position-absolute top-0 start-0 m-1" style="font-size: 0.6rem;">Main</span>
+                              <button v-else type="button" class="btn btn-light btn-sm position-absolute top-0 start-0 m-1 py-0 px-1 border" style="font-size: 0.6rem;" @click="setPrimaryVariantPhoto(idx)" title="Set as main photo">Main</button>
+                              <button type="button" class="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 py-0 px-1" style="font-size: 0.65rem; line-height: 1.1;" @click="removeVariantPhoto(idx)" title="Remove photo">&times;</button>
+                           </div>
+                        </div>
+
+                        <!-- Primary Upload / Paste URL + Add More URL -->
+                        <div class="row g-2">
+                           <div class="col-md-6">
+                              <label class="x-small text-muted fw-bold mb-1">Upload Primary Photo</label>
+                              <input type="file" class="form-control form-control-sm" @change="handleImageUpload($event, 'ImageURL')" accept="image/*">
+                           </div>
+                           <div class="col-md-6">
+                              <label class="x-small text-muted fw-bold mb-1">Primary Photo URL</label>
+                              <input type="text" class="form-control form-control-sm" v-model="formData.ImageURL" @change="syncPrimaryPhotoIntoList" placeholder="or paste primary image URL">
+                           </div>
+                           <div class="col-12 mt-2">
+                              <div class="input-group input-group-sm">
+                                 <input type="text" class="form-control" v-model="extraPhotoUrlInput" placeholder="Paste additional photo URL and click Add..." @keyup.enter.prevent="addExtraPhotoByUrl">
+                                 <button type="button" class="btn btn-outline-primary fw-bold" @click="addExtraPhotoByUrl">
+                                    <i class="bi bi-plus-lg me-1"></i> Add Photo URL
+                                 </button>
+                              </div>
+                           </div>
                         </div>
                      </div>
                   </template>
@@ -542,11 +634,25 @@ const AdminCatalog = {
       modalType: 'product', 
       isEditing: false, 
       formData: {},
+      extraPhotoUrlInput: '',
       successMessage: '',
       errorMessage: ''
     };
   },
   computed: {
+    variantPhotoList() {
+       const list = [];
+       const pushUrl = (u) => {
+          if (!u || typeof u !== 'string') return;
+          const t = u.trim();
+          if (t && !list.includes(t)) list.push(t);
+       };
+       pushUrl(this.formData.ImageURL);
+       if (Array.isArray(this.formData.Images)) {
+          this.formData.Images.forEach(pushUrl);
+       }
+       return list;
+    },
     modalTypeTitle() {
        const map = { category: 'Category', subcategory: 'Sub-Category', product: 'Product', variant: 'Variant', brand: 'Brand' };
        return map[this.modalType] || 'Item';
@@ -657,7 +763,7 @@ const AdminCatalog = {
        this.loading = true;
        const query = `query($cid: Int, $scid: Int, $bid: Int, $pid: Int, $s: String) { 
           allVariants(CategoryID: $cid, SubCategoryID: $scid, BrandID: $bid, ProductID: $pid, Search: $s) { 
-             VariantID ProductID SKU Weight Size Color MRP SalePrice Status IsActive ImageURL Unit ShelfID
+             VariantID ProductID SKU Weight Size Color MRP SalePrice Status IsActive ImageURL Images Unit BaseUnit ConversionFactor StockQty BaseStockQty ShelfID
           } 
        }`;
        const vars = { 
@@ -805,10 +911,21 @@ const AdminCatalog = {
        this.modalProductSearch = '';
        this.modalBrandSearch = '';
        this.modalCategorySearch = '';
+       this.extraPhotoUrlInput = '';
 
        if (item) {
           this.formData = { ...item };
-          if (type === 'variant' && !this.isEditing) {
+          if (type === 'variant' && this.isEditing) {
+             const imgs = Array.isArray(item.Images) ? [...item.Images] : [];
+             if (item.ImageURL && !imgs.includes(item.ImageURL)) imgs.unshift(item.ImageURL);
+             this.formData.Images = imgs;
+             this.formData.ImageURL = imgs[0] || item.ImageURL || '';
+             if (!this.formData.BaseUnit || !this.formData.ConversionFactor) {
+                const inferred = this.inferUomFrontend(this.formData.Unit, this.formData.Size, this.formData.Weight);
+                this.formData.BaseUnit = this.formData.BaseUnit || inferred.baseUnit;
+                this.formData.ConversionFactor = this.formData.ConversionFactor || inferred.conversionFactor;
+             }
+          } else if (type === 'variant' && !this.isEditing) {
              this.formData = {
                 ProductID: item.ProductID,
                 IsActive: true,
@@ -817,11 +934,14 @@ const AdminCatalog = {
                 SKU: '',
                 MRP: '',
                 SalePrice: '',
-                Unit: 'PACK',
+                Unit: 'PCS',
+                BaseUnit: 'PCS',
+                ConversionFactor: 1,
                 Size: '',
                 Color: '',
                 Weight: null,
-                ImageURL: ''
+                ImageURL: '',
+                Images: []
              };
           } else if (type === 'subcategory' && !this.isEditing) {
              this.formData = {
@@ -839,6 +959,10 @@ const AdminCatalog = {
              SubCategoryID: this.filters.subCategoryID || (this.allSubCatsFlattened[0]?.SubCategoryID || null), 
              ProductID: this.filters.productID || (this.allProductsFlattened[0]?.ProductID || null), 
              BrandID: this.filters.brandID || (this.brands[0]?.BrandID || null), 
+             Unit: 'PCS',
+             BaseUnit: 'PCS',
+             ConversionFactor: 1,
+             Images: [],
              ShelfID: 1 
           };
        }
@@ -936,35 +1060,47 @@ const AdminCatalog = {
              if (isNaN(cleanPrice)) throw new Error("Please enter a valid Deal / Sale Price number");
              const weightVal = (this.formData.Weight !== undefined && this.formData.Weight !== '' && this.formData.Weight !== null) ? parseFloat(this.formData.Weight) : null;
              const shelfVal = parseInt(this.formData.ShelfID || 1);
+             const photoList = this.variantPhotoList;
+             const primaryPhoto = photoList[0] || this.formData.ImageURL || null;
+             const factorVal = (this.formData.ConversionFactor !== undefined && this.formData.ConversionFactor !== '' && Number(this.formData.ConversionFactor) > 0)
+                ? parseFloat(this.formData.ConversionFactor)
+                : 1;
+             const baseUnitVal = (this.formData.BaseUnit || 'PCS').trim().toUpperCase();
 
              if (this.isEditing) {
-                mutation = `mutation($id: Int!, $sku: String, $unit: String, $mrp: String, $price: Float, $size: String, $color: String, $weight: Float, $img: String, $active: Boolean, $st: String, $shelf: Int) { updateVariant(VariantID: $id, SKU: $sku, Unit: $unit, MRP: $mrp, SalePrice: $price, Size: $size, Color: $color, Weight: $weight, ImageURL: $img, IsActive: $active, Status: $st, ShelfID: $shelf) { VariantID SKU } }`;
+                mutation = `mutation($id: Int!, $sku: String, $unit: String, $baseUnit: String, $factor: Float, $mrp: String, $price: Float, $size: String, $color: String, $weight: Float, $img: String, $imgs: [String], $active: Boolean, $st: String, $shelf: Int) { updateVariant(VariantID: $id, SKU: $sku, Unit: $unit, BaseUnit: $baseUnit, ConversionFactor: $factor, MRP: $mrp, SalePrice: $price, Size: $size, Color: $color, Weight: $weight, ImageURL: $img, Images: $imgs, IsActive: $active, Status: $st, ShelfID: $shelf) { VariantID SKU } }`;
                 vars = { 
                    id: parseInt(this.formData.VariantID), 
                    sku: entityName.trim(), 
                    unit: this.formData.Unit || null, 
+                   baseUnit: baseUnitVal,
+                   factor: factorVal,
                    mrp: cleanMrp, 
                    price: cleanPrice, 
                    size: this.formData.Size || null, 
                    color: this.formData.Color || null, 
                    weight: weightVal, 
-                   img: this.formData.ImageURL || null, 
+                   img: primaryPhoto, 
+                   imgs: photoList,
                    active: !!this.formData.IsActive, 
                    st: this.formData.IsActive ? 'Active' : 'OFS', 
                    shelf: shelfVal 
                 };
              } else {
-                mutation = `mutation($pid: Int!, $sku: String, $unit: String, $mrp: String, $price: Float, $size: String, $color: String, $weight: Float, $img: String, $active: Boolean, $st: String, $shelf: Int) { createVariant(ProductID: $pid, SKU: $sku, Unit: $unit, MRP: $mrp, SalePrice: $price, Size: $size, Color: $color, Weight: $weight, ImageURL: $img, IsActive: $active, Status: $st, ShelfID: $shelf) { VariantID SKU } }`;
+                mutation = `mutation($pid: Int!, $sku: String, $unit: String, $baseUnit: String, $factor: Float, $mrp: String, $price: Float, $size: String, $color: String, $weight: Float, $img: String, $imgs: [String], $active: Boolean, $st: String, $shelf: Int) { createVariant(ProductID: $pid, SKU: $sku, Unit: $unit, BaseUnit: $baseUnit, ConversionFactor: $factor, MRP: $mrp, SalePrice: $price, Size: $size, Color: $color, Weight: $weight, ImageURL: $img, Images: $imgs, IsActive: $active, Status: $st, ShelfID: $shelf) { VariantID SKU } }`;
                 vars = { 
                    pid, 
                    sku: entityName.trim(), 
                    unit: this.formData.Unit || null, 
+                   baseUnit: baseUnitVal,
+                   factor: factorVal,
                    mrp: cleanMrp, 
                    price: cleanPrice, 
                    size: this.formData.Size || null, 
                    color: this.formData.Color || null, 
                    weight: weightVal, 
-                   img: this.formData.ImageURL || null, 
+                   img: primaryPhoto, 
+                   imgs: photoList,
                    active: !!this.formData.IsActive, 
                    st: this.formData.IsActive ? 'Active' : 'OFS', 
                    shelf: shelfVal 
@@ -1014,6 +1150,119 @@ const AdminCatalog = {
           this.errorMessage = 'Delete failed: ' + e.message; 
        }
     },
+    inferUomFrontend(unit, size, weight) {
+       const u = String(unit || '').trim().toUpperCase();
+       const s = String(size || '').trim().toUpperCase();
+       const w = Number(weight);
+       if (['DOZEN', 'DOZ', 'DZ', '1 DOZEN', '1DOZEN'].includes(u)) return { baseUnit: 'PCS', conversionFactor: 12 };
+       const dozM = u.match(/^(\d+(?:\.\d+)?)\s*(?:DOZEN|DOZ|DZ)$/);
+       if (dozM) return { baseUnit: 'PCS', conversionFactor: parseFloat(dozM[1]) * 12 };
+       if (['PAIR', 'PAIRS'].includes(u)) return { baseUnit: 'PCS', conversionFactor: 2 };
+       if (/^(?:KG|KGS|KILO|KILOGRAM|KILOGRAMS)$/.test(u)) return { baseUnit: 'GM', conversionFactor: 1000 };
+       const kgM = u.match(/^(\d+(?:\.\d+)?)\s*(?:KG|KGS|KILO|KILOGRAM|KILOGRAMS)$/);
+       if (kgM) return { baseUnit: 'GM', conversionFactor: parseFloat(kgM[1]) * 1000 };
+       const gmM = u.match(/^(\d+(?:\.\d+)?)\s*(?:G|GM|GMS|GRAM|GRAMS)$/);
+       if (gmM) return { baseUnit: 'GM', conversionFactor: parseFloat(gmM[1]) };
+       if (/^(?:G|GM|GMS|GRAM|GRAMS)$/.test(u)) {
+          const sKg = s.match(/(\d+(?:\.\d+)?)\s*(?:KG|KGS)/);
+          if (sKg) return { baseUnit: 'GM', conversionFactor: parseFloat(sKg[1]) * 1000 };
+          const sGm = s.match(/(\d+(?:\.\d+)?)\s*(?:GM|GMS|G)/);
+          if (sGm) return { baseUnit: 'GM', conversionFactor: parseFloat(sGm[1]) };
+          if (Number.isFinite(w) && w > 0) return { baseUnit: 'GM', conversionFactor: w * 1000 };
+          return { baseUnit: 'GM', conversionFactor: 1 };
+       }
+       if (/^(?:L|LTR|LTRS|LITRE|LITRES|LITER|LITERS)$/.test(u)) return { baseUnit: 'ML', conversionFactor: 1000 };
+       const lM = u.match(/^(\d+(?:\.\d+)?)\s*(?:L|LTR|LITRE|LITER)$/);
+       if (lM) return { baseUnit: 'ML', conversionFactor: parseFloat(lM[1]) * 1000 };
+       const mlM = u.match(/^(\d+(?:\.\d+)?)\s*(?:ML)$/);
+       if (mlM) return { baseUnit: 'ML', conversionFactor: parseFloat(mlM[1]) };
+       if (/^(?:ML)$/.test(u)) {
+          const sL = s.match(/(\d+(?:\.\d+)?)\s*(?:L|LTR)/);
+          if (sL) return { baseUnit: 'ML', conversionFactor: parseFloat(sL[1]) * 1000 };
+          const sMl = s.match(/(\d+(?:\.\d+)?)\s*ML/);
+          if (sMl) return { baseUnit: 'ML', conversionFactor: parseFloat(sMl[1]) };
+          return { baseUnit: 'ML', conversionFactor: 1 };
+       }
+       const pcsM = u.match(/^(\d+(?:\.\d+)?)\s*(?:PC|PCS|PIECE|PIECES)$/);
+       if (pcsM) return { baseUnit: 'PCS', conversionFactor: parseFloat(pcsM[1]) };
+       return { baseUnit: 'PCS', conversionFactor: 1 };
+    },
+    onVariantUnitInput() {
+       const inferred = this.inferUomFrontend(this.formData.Unit, this.formData.Size, this.formData.Weight);
+       this.formData.BaseUnit = inferred.baseUnit;
+       this.formData.ConversionFactor = inferred.conversionFactor;
+    },
+    onVariantSpecsChange() {
+       const u = String(this.formData.Unit || '').trim().toUpperCase();
+       if (['GM', 'G', 'GRAM', 'ML'].includes(u)) {
+          const inferred = this.inferUomFrontend(this.formData.Unit, this.formData.Size, this.formData.Weight);
+          this.formData.BaseUnit = inferred.baseUnit;
+          this.formData.ConversionFactor = inferred.conversionFactor;
+       }
+    },
+    syncPrimaryPhotoIntoList() {
+       const list = [...this.variantPhotoList];
+       this.formData.Images = list;
+       if (!this.formData.ImageURL && list.length > 0) {
+          this.formData.ImageURL = list[0];
+       }
+    },
+    setPrimaryVariantPhoto(idx) {
+       const list = [...this.variantPhotoList];
+       if (idx < 0 || idx >= list.length) return;
+       const [chosen] = list.splice(idx, 1);
+       list.unshift(chosen);
+       this.formData.Images = list;
+       this.formData.ImageURL = list[0] || '';
+    },
+    removeVariantPhoto(idx) {
+       const list = [...this.variantPhotoList];
+       if (idx < 0 || idx >= list.length) return;
+       list.splice(idx, 1);
+       this.formData.Images = list;
+       this.formData.ImageURL = list[0] || '';
+    },
+    addExtraPhotoByUrl() {
+       const url = (this.extraPhotoUrlInput || '').trim();
+       if (!url) return;
+       const list = [...this.variantPhotoList];
+       if (!list.includes(url)) list.push(url);
+       this.formData.Images = list;
+       if (!this.formData.ImageURL) this.formData.ImageURL = list[0];
+       this.extraPhotoUrlInput = '';
+    },
+    async handleAddMorePhotosUpload(event) {
+       const files = Array.from(event.target.files || []);
+       if (files.length === 0) return;
+       const fd = new FormData();
+       files.forEach((f) => fd.append('images', f));
+       this.saving = true;
+       try {
+          const res = await fetch('/upload-catalog-images', {
+             method: 'POST',
+             headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` },
+             body: fd
+          });
+          const result = await res.json();
+          if (result.success && Array.isArray(result.imageUrls)) {
+             const list = [...this.variantPhotoList];
+             result.imageUrls.forEach((u) => {
+                if (u && !list.includes(u)) list.push(u);
+             });
+             this.formData.Images = list;
+             if (!this.formData.ImageURL && list.length > 0) {
+                this.formData.ImageURL = list[0];
+             }
+          } else {
+             alert('Upload failed: ' + (result.error || 'Server rejected files'));
+          }
+       } catch (e) {
+          alert('Upload network error: ' + e.message);
+       } finally {
+          this.saving = false;
+          event.target.value = '';
+       }
+    },
     async handleImageUpload(event, targetField) {
        const file = event.target.files[0]; 
        if (!file) return; 
@@ -1029,6 +1278,19 @@ const AdminCatalog = {
           const result = await res.json(); 
           if (result.success) {
              this.formData[targetField] = result.imageUrl; 
+             if (this.modalType === 'variant' && targetField === 'ImageURL') {
+                const list = [...this.variantPhotoList];
+                if (!list.includes(result.imageUrl)) {
+                   list.unshift(result.imageUrl);
+                } else {
+                   const idx = list.indexOf(result.imageUrl);
+                   if (idx > 0) {
+                      list.splice(idx, 1);
+                      list.unshift(result.imageUrl);
+                   }
+                }
+                this.formData.Images = list;
+             }
           } else {
              alert('Upload failed: ' + (result.error || 'Server rejected file'));
           }

@@ -35,6 +35,9 @@ const routes = [
   { path: '/admin/putway-task', component: AdminPutawayTask, meta: { title: 'Putaway Tasks' } },
   { path: '/admin/putaway-task', redirect: '/admin/putway-task' },
   { path: '/admin/putaway-tasks', redirect: '/admin/putway-task' },
+  { path: '/admin/order/sales', component: AdminOrderSales, meta: { title: 'Sales Orders & Picker Dispatch' } },
+  { path: '/admin/order/sales/riders', component: AdminOrderSalesRiders, meta: { title: 'Sales Orders & Rider Fleet' } },
+  { path: '/admin/sales-return', component: AdminSalesReturn, meta: { title: 'Sales Returns & Replacements' } },
   { path: '/inwms', redirect: '/' },
   { path: '/wms', redirect: '/' }
 ];

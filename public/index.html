@@ -130,7 +130,7 @@
               </router-link>
             </li>
             <li class="nav-item"
-              v-if="isLoggedIn && (isAdmin || isSuperadmin || isManager || isIncharge || isCluster || isAccountManager)">
+              v-if="isLoggedIn && (isAdmin || isSuperadmin || isManager || isIncharge || isIncharger || isFleetManager || isFleetCoach || isFeltManager || isCluster || isAccountManager)">
               <router-link class="nav-link" to="/admin">
                 <i class="bi bi-shield-lock"></i>({{ roleLabel }})
               </router-link>
@@ -224,7 +224,10 @@
   <script src="/src/admin-duty-record-details.js"></script>
   <script src="/src/admin-payouts.js"></script>
   <script src="/src/admin-putaway-task.js"></script>
-  <script src="/src/routes.js?v=040910"></script>
+  <script src="/src/admin-order-sales.js"></script>
+  <script src="/src/admin-order-sales-riders.js"></script>
+  <script src="/src/admin-sales-return.js"></script>
+  <script src="/src/routes.js?v=20261210"></script>
 
   <script>
     const { createApp } = Vue;
@@ -254,13 +257,13 @@
 
         // Routes requiring level 1-4 access (Approvals)
         if (to.path === '/admin/approvals') {
-          const allowedRoles = ['superadmin', 'admin', 'manager', 'accountmanager', 'cluster', 'incharge', 'accountant', 'feltmanager'];
+          const allowedRoles = ['superadmin', 'admin', 'manager', 'accountmanager', 'cluster', 'incharge', 'incharger', 'accountant', 'feltmanager', 'fleet-manager', 'fleet-coach'];
           if (allowedRoles.includes(role)) next();
           else next('/admin'); // Redirect to dashboard if not authorized
         }
         else if (to.path.startsWith('/admin')) {
           // Generic admin access for any management role
-          const mgmtRoles = ['superadmin', 'admin', 'manager', 'accountmanager', 'cluster', 'incharge', 'accountant', 'feltmanager', 'putter', 'picker'];
+          const mgmtRoles = ['superadmin', 'admin', 'manager', 'accountmanager', 'cluster', 'incharge', 'incharger', 'accountant', 'feltmanager', 'fleet-manager', 'fleet-coach', 'putter', 'picker'];
           if (mgmtRoles.includes(role)) next();
           else next('/');
         }
@@ -277,7 +280,8 @@
         return {
           isLoggedIn: false, currentUser: null,
           isSuperadmin: false, isAdmin: false, isManager: false, isAccountManager: false, isCluster: false,
-          isIncharge: false, isAccountant: false, isFeltManager: false,
+          isIncharge: false, isIncharger: false, isAccountant: false, isFeltManager: false,
+          isFleetManager: false, isFleetCoach: false,
           isPutter: false, isPicker: false,
           showMobileModal: false, mobileNumber: '', mobileError: null, savingMobile: false,
           mobileModalInstance: null
@@ -303,20 +307,24 @@
           // Reset all roles
           this.isSuperadmin = false; this.isAdmin = false; this.isManager = false;
           this.isAccountManager = false; this.isCluster = false;
-          this.isIncharge = false; this.isAccountant = false; this.isFeltManager = false;
+          this.isIncharge = false; this.isIncharger = false; this.isAccountant = false; this.isFeltManager = false;
+          this.isFleetManager = false; this.isFleetCoach = false;
           this.isPutter = false; this.isPicker = false;
 
           if (user) {
             this.currentUser = user;
-            const role = this.currentUser.Role;
+            const role = String(this.currentUser.Role || '').toLowerCase();
             this.isSuperadmin = role === 'superadmin';
             this.isAdmin = role === 'admin';
             this.isManager = role === 'manager';
             this.isAccountManager = role === 'accountmanager';
             this.isCluster = role === 'cluster';
             this.isIncharge = role === 'incharge';
+            this.isIncharger = role === 'incharger';
             this.isAccountant = role === 'accountant';
             this.isFeltManager = role === 'feltmanager';
+            this.isFleetManager = role === 'fleet-manager';
+            this.isFleetCoach = role === 'fleet-coach';
             this.isPutter = role === 'putter';
             this.isPicker = role === 'picker';
           } else {
@@ -374,7 +382,8 @@
           const labels = {
             'superadmin': 'Superadmin', 'admin': 'Admin', 'manager': 'Manager',
             'accountmanager': 'Account Manager', 'cluster': 'Cluster',
-            'incharge': 'Incharge', 'accountant': 'Accountant', 'feltmanager': 'Felt Manager'
+            'incharge': 'Incharge', 'incharger': 'Incharger', 'accountant': 'Accountant',
+            'feltmanager': 'Felt Manager', 'fleet-manager': 'Fleet Manager', 'fleet-coach': 'Fleet Coach'
           };
           return labels[this.currentUser.Role] || this.currentUser.Role;
         }
