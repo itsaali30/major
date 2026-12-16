@@ -196,13 +196,13 @@
   <!-- App Scripts -->
   <script src="/src/graphql-helper.js"></script>
   <script src="/src/home.js"></script>
-  <script src="/src/signup.js"></script>
+  <script src="/src/signup.js?v=20261216"></script>
   <script src="/src/login.js"></script>
   <script src="/src/forgot-password.js"></script>
   <script src="/src/reset-password.js"></script>
   <script src="/src/profile.js"></script>
   <script src="/src/admin-dashboard.js"></script>
-  <script src="/src/admin-users.js"></script>
+  <script src="/src/admin-users.js?v=20261216"></script>
   <script src="/src/admin-warehouses.js"></script>
   <script src="/src/admin-stores.js"></script>
   <script src="/src/admin-shelves.js?v=040910"></script>
@@ -248,15 +248,21 @@
     router.beforeEach((to, from, next) => {
       try {
         const user = safeParseUser(localStorage.getItem('user'));
-        const role = user ? user.Role : null;
+        const role = user ? String(user.Role || '').toLowerCase() : null;
+        const isAdminOrSuperadmin = role === 'admin' || role === 'superadmin';
 
-        // Route access: if logged in and accessing /login, /signup, or /inwms, go to home ('/')
-        if (user && (to.path === '/login' || to.path === '/signup' || to.path === '/inwms')) {
+        // Route access: if logged in and accessing /login, /inwms, or /signup (unless admin/superadmin), go to home ('/')
+        if (user && (to.path === '/login' || to.path === '/inwms' || (to.path === '/signup' && !isAdminOrSuperadmin))) {
           return next('/');
         }
 
+        // Routes restricted strictly to admin and superadmin
+        if (to.path === '/admin/users') {
+          if (isAdminOrSuperadmin) next();
+          else next('/');
+        }
         // Routes requiring level 1-4 access (Approvals)
-        if (to.path === '/admin/approvals') {
+        else if (to.path === '/admin/approvals') {
           const allowedRoles = ['superadmin', 'admin', 'manager', 'accountmanager', 'cluster', 'incharge', 'incharger', 'accountant', 'feltmanager', 'fleet-manager', 'fleet-coach'];
           if (allowedRoles.includes(role)) next();
           else next('/admin'); // Redirect to dashboard if not authorized

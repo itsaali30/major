@@ -12,6 +12,9 @@ const AdminUsers = {
                   <option value="all">All Warehouses</option>
                   <option v-for="w in warehouses" :key="w.WarehouseID" :value="w.WarehouseID">{{ w.Name }}</option>
                 </select>
+                <router-link v-if="$root.isAdmin || $root.isSuperadmin" to="/signup" class="btn btn-success btn-sm">
+                  <i class="bi bi-person-plus"></i> Add User
+                </router-link>
                 <router-link to="/admin" class="btn btn-light btn-sm"><i class="bi bi-arrow-left"></i> Back to Dashboard</router-link>
               </div>
             </div>

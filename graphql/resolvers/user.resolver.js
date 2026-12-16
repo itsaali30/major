@@ -241,7 +241,7 @@ const resolvers = {
   },
 
   Mutation: {
-    signup: async (_, { UserNameFirst, UserNameLast, DOB, Gender, Email, Mobile, Password, Role }) => {
+    signup: async (_, { UserNameFirst, UserNameLast, DOB, Gender, Email, Mobile, Password, Role }, context) => {
       const existingUser = await prisma.users.findFirst({
         where: {
           OR: [{ Email }, { Mobile }]
@@ -259,12 +259,26 @@ const resolvers = {
       const totalUsers = await prisma.users.count();
       const isFirstUser = totalUsers === 0;
 
+      const currentUser = context && context.user ? context.user : null;
+      const currentUserRole = currentUser ? String(currentUser.Role || '').toLowerCase() : null;
+      const isAdminCreator = currentUserRole === 'admin' || currentUserRole === 'superadmin';
+
       let finalRole = Role || 'user';
+      if (currentUserRole === 'admin' && String(finalRole).toLowerCase() === 'superadmin') {
+        throw new Error('Not authorized - Cannot create superadmin');
+      }
+
       let isApproved = false; // requires approval normally
+      let approvedAt = null;
+      let approvedByID = null;
 
       if (isFirstUser) {
         finalRole = 'superadmin';
         isApproved = true; // First user is automatically approved
+      } else if (isAdminCreator) {
+        isApproved = true;
+        approvedAt = new Date();
+        approvedByID = currentUser.UserID;
       }
       
       const user = await prisma.users.create({
@@ -278,7 +292,9 @@ const resolvers = {
           Password: hashedPassword,
           Role: finalRole,
           IsApproved: isApproved,
-          IsActive: isApproved // Activate if approved (e.g. first user)
+          IsActive: isApproved, // Activate if approved (e.g. first user or created by admin/superadmin)
+          ApprovedAt: approvedAt,
+          ApprovedByID: approvedByID
         }
       });
 
