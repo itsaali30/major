@@ -10,6 +10,7 @@ const typeDefs = gql`
     Contact: String
     Type: String
     Status: String
+    RadiusKm: Float
     CreatedAt: String
     UpdatedAt: String
   }
@@ -28,6 +29,7 @@ const typeDefs = gql`
       Contact: String
       Type: String
       Status: String
+      RadiusKm: Float
     ): Warehouses!
 
     updateWarehouse(
@@ -39,6 +41,7 @@ const typeDefs = gql`
       Contact: String
       Type: String
       Status: String
+      RadiusKm: Float
     ): Warehouses!
 
     deleteWarehouse(WarehouseID: Int!): Boolean!

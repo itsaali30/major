@@ -1,23 +1,66 @@
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 
+const DEFAULT_RADIUS_KM = 3.1;
+
+function normalizeRadiusKm(value, fallback = DEFAULT_RADIUS_KM) {
+  if (value === undefined) return undefined;
+  if (value === null || value === '') return fallback;
+  const num = Number(value);
+  if (!Number.isFinite(num) || num <= 0) {
+    throw new Error('RadiusKm must be a positive number (in km)');
+  }
+  return Number(Math.min(500, Math.max(0.1, num)).toFixed(2));
+}
+
+function withDefaultRadius(wh) {
+  if (!wh) return wh;
+  return {
+    ...wh,
+    RadiusKm: wh.RadiusKm != null && wh.RadiusKm > 0 ? wh.RadiusKm : DEFAULT_RADIUS_KM
+  };
+}
+
+async function syncShopWarehouseCache(warehouseID) {
+  const targets = [
+    process.env.ALIF_SHOP_URL,
+    'http://alif-shop:3003',
+    'http://localhost:3003'
+  ].filter(Boolean);
+
+  for (const base of targets) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 1200);
+      const res = await fetch(`${base}/api/admin/sync-warehouse/${warehouseID}`, {
+        method: 'POST',
+        signal: controller.signal
+      });
+      clearTimeout(timer);
+      if (res.ok) return;
+    } catch (_) {}
+  }
+}
+
 const resolvers = {
   Query: {
     allWarehouses: async (_, __, { user }) => {
       if (!user) throw new Error('Not authenticated');
       const isAuthorized = ['superadmin', 'admin', 'manager', 'accountmanager', 'cluster', 'incharge', 'accountant', 'feltmanager', 'putter', 'picker'].includes(user.Role);
       if (!isAuthorized) throw new Error('Not authorized');
-      return await prisma.warehouses.findMany({
+      const rows = await prisma.warehouses.findMany({
         orderBy: { WarehouseID: 'desc' }
       });
+      return rows.map(withDefaultRadius);
     },
     warehouse: async (_, { WarehouseID }, { user }) => {
       if (!user) throw new Error('Not authenticated');
       const isAuthorized = ['superadmin', 'admin', 'manager'].includes(user.Role);
       if (!isAuthorized) throw new Error('Not authorized');
-      return await prisma.warehouses.findUnique({
+      const wh = await prisma.warehouses.findUnique({
         where: { WarehouseID }
       });
+      return withDefaultRadius(wh);
     }
   },
   Mutation: {
@@ -25,8 +68,9 @@ const resolvers = {
       if (!user) throw new Error('Not authenticated');
       if (user.Role !== 'superadmin' && user.Role !== 'admin') throw new Error('Not authorized - Managers cannot create warehouses');
       
+      const radiusKm = normalizeRadiusKm(args.RadiusKm, DEFAULT_RADIUS_KM) ?? DEFAULT_RADIUS_KM;
       const warehouse = await prisma.warehouses.create({
-        data: args
+        data: { ...args, RadiusKm: radiusKm }
       });
 
       // Every warehouse automatically gets a "Floor" store and a "FL01" shelf
@@ -53,7 +97,8 @@ const resolvers = {
         console.error('Failed to auto-create Floor store and FL01 shelf:', err);
       }
 
-      return warehouse;
+      syncShopWarehouseCache(warehouse.WarehouseID).catch(() => {});
+      return withDefaultRadius(warehouse);
     },
     updateWarehouse: async (_, args, { user }) => {
       if (!user) throw new Error('Not authenticated');
@@ -65,10 +110,16 @@ const resolvers = {
       // If manager, incharge, accountmanager, or cluster, they can ONLY update the Status
       if (['manager', 'incharge', 'accountmanager', 'cluster'].includes(user.Role)) {
         const statusOnly = { Status: updateData.Status };
-        return await prisma.warehouses.update({
+        const updated = await prisma.warehouses.update({
           where: { WarehouseID },
           data: statusOnly
         });
+        syncShopWarehouseCache(WarehouseID).catch(() => {});
+        return withDefaultRadius(updated);
+      }
+
+      if (updateData.RadiusKm !== undefined) {
+        updateData.RadiusKm = normalizeRadiusKm(updateData.RadiusKm, DEFAULT_RADIUS_KM);
       }
 
       // Remove undefined fields for admins
@@ -76,10 +127,12 @@ const resolvers = {
         if (updateData[key] === undefined) delete updateData[key];
       });
 
-      return await prisma.warehouses.update({
+      const updated = await prisma.warehouses.update({
         where: { WarehouseID },
         data: updateData
       });
+      syncShopWarehouseCache(WarehouseID).catch(() => {});
+      return withDefaultRadius(updated);
     },
     deleteWarehouse: async (_, { WarehouseID }, { user }) => {
       if (!user) throw new Error('Not authenticated');

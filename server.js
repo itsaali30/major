@@ -1504,6 +1504,10 @@ app.post('/api/admin/inventory/audit-adjust', async (req, res) => {
 app.use('/api/admin', createSalesRouter(prisma));
 
 async function startServer() {
+  await prisma.$executeRawUnsafe(
+    'ALTER TABLE "Warehouses" ADD COLUMN IF NOT EXISTS "RadiusKm" DOUBLE PRECISION DEFAULT 3.1'
+  ).catch(() => {});
+
   const server = new ApolloServer({
     typeDefs,
     resolvers,
